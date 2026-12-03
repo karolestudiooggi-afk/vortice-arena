@@ -15,45 +15,43 @@ MOBA 5v5 em **3D que roda no navegador**, com a jogabilidade clássica do gêner
 
 Funciona em qualquer VPS Linux com 1 vCPU e 1 GB de RAM ou mais (Ubuntu/Debian recomendados).
 
-### 1. Instale o Docker (se ainda não tiver)
-```bash
-curl -fsSL https://get.docker.com | sh
-```
-
-### 2. Baixe o jogo
+### Jeito rápido (recomendado): 3 comandos
 ```bash
 git clone https://github.com/karolestudiooggi-afk/vortice-arena.git
 cd vortice-arena
+sudo bash instalar.sh
 ```
+O `instalar.sh` faz tudo sozinho:
+- instala o Docker, se precisar
+- cria o `.env` com senhas aleatórias
+- **escolhe uma porta livre na VPS** (começa na 7810 e pula as que estiverem ocupadas)
+- libera a porta no firewall (ufw/firewalld)
+- sobe o jogo e o PostgreSQL isolados
 
-### 3. Configure as senhas
+No final, ele mostra o endereço, algo como **`http://IP_DA_VPS:7810`** (ou o domínio provisório da VPS, se ela tiver um).
+
+> Se não abrir no navegador, libere a porta também no **firewall do painel da hospedagem** (ex.: hPanel da Hostinger → VPS → Firewall → liberar a porta TCP mostrada pelo script).
+
+### Jeito manual
 ```bash
 cp .env.example .env
-# gere valores fortes e cole no .env:
-openssl rand -hex 24   # → POSTGRES_PASSWORD
-openssl rand -hex 32   # → JWT_SECRET
-nano .env
-```
-
-### 4. Suba tudo
-```bash
+openssl rand -hex 24   # cole em POSTGRES_PASSWORD
+openssl rand -hex 32   # cole em JWT_SECRET
+nano .env              # ajuste GAME_PORT para uma porta livre
 docker compose up -d --build
 ```
-Pronto! Acesse **`http://IP_DA_SUA_VPS:8080`**.
 
 Para conferir se está tudo certo:
 ```bash
 docker compose ps                 # os dois containers devem estar "healthy"/"running"
 docker compose logs -f game       # logs do servidor do jogo
-curl http://localhost:8080/api/health
+curl http://localhost:$(grep GAME_PORT .env | cut -d= -f2)/api/health
 ```
-
-> Se a VPS tiver firewall (ufw), libere a porta: `sudo ufw allow 8080/tcp`
 
 ### Atualizar para uma nova versão
 ```bash
 git pull
-docker compose up -d --build
+sudo bash instalar.sh      # mantém a mesma porta e as mesmas senhas
 ```
 
 ### Backup do banco
@@ -64,10 +62,10 @@ cat backup.sql | docker compose exec -T db psql -U vortice vortice
 ```
 
 ### (Opcional) Domínio com HTTPS
-Coloque `GAME_BIND=127.0.0.1` no `.env` (assim a porta só abre localmente) e use um proxy na frente. Exemplo com **Caddy** (HTTPS automático):
+Coloque `GAME_BIND=127.0.0.1` no `.env` (assim a porta só abre localmente) e use um proxy na frente, apontando para a porta do `.env` (exemplo: 7810). Exemplo com **Caddy** (HTTPS automático):
 ```
 jogo.seudominio.com {
-    reverse_proxy 127.0.0.1:8080
+    reverse_proxy 127.0.0.1:7810
 }
 ```
 Exemplo com **Nginx** (o WebSocket precisa dos cabeçalhos de upgrade):
@@ -75,7 +73,7 @@ Exemplo com **Nginx** (o WebSocket precisa dos cabeçalhos de upgrade):
 server {
     server_name jogo.seudominio.com;
     location / {
-        proxy_pass http://127.0.0.1:8080;
+        proxy_pass http://127.0.0.1:7810;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";

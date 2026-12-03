@@ -416,6 +416,7 @@ export class Hud {
       <label><input type="checkbox" id="opt-edge" ${s.edgePan ? 'checked' : ''}/> Mover câmera pelas bordas da tela</label>
       <label><input type="checkbox" id="opt-shadow" ${s.shadows ? 'checked' : ''}/> Sombras (desligue se o jogo ficar lento)</label>
       <label><input type="checkbox" id="opt-fps" ${s.showFps ? 'checked' : ''}/> Mostrar FPS</label>
+      <label><input type="checkbox" id="opt-sound" ${s.sound ? 'checked' : ''}/> Efeitos sonoros</label>
       <div class="menu-btns">
         <button id="m-resume">Continuar</button>
         <button id="m-help">Controles</button>
@@ -432,6 +433,7 @@ export class Hud {
     m.querySelector('#opt-edge').onchange = (e) => this.g.setSetting('edgePan', e.target.checked);
     m.querySelector('#opt-shadow').onchange = (e) => this.g.setSetting('shadows', e.target.checked);
     m.querySelector('#opt-fps').onchange = (e) => this.g.setSetting('showFps', e.target.checked);
+    m.querySelector('#opt-sound').onchange = (e) => this.g.setSetting('sound', e.target.checked);
     m.querySelector('#m-resume').onclick = () => this.toggleMenu(false);
     m.querySelector('#m-help').onclick = () => m.querySelector('#m-helptext').classList.toggle('hidden');
     m.querySelector('#m-surrender').onclick = () => { this.g.net.send({ t: 'surrender' }); this.toggleMenu(false); };

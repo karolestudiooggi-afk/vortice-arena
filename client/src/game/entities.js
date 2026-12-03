@@ -86,6 +86,15 @@ export class EntityManager {
 
   dispose(e) {
     this.scene.remove(e.model.root);
+    if (!e.model.shared) {
+      e.model.root.traverse(o => {
+        if (!o.isMesh) return;
+        o.geometry.dispose();
+        if (!o.material.userData.cached) o.material.dispose();
+      });
+    } else if (e.ownMats) {
+      e.model.root.traverse(o => { if (o.isMesh && !o.material.userData.cached) o.material.dispose(); });
+    }
     if (e.rubble) this.scene.remove(e.rubble);
     if (e.fx) for (const f of Object.values(e.fx)) this.scene.remove(f);
     this.ents.delete(e.id);
@@ -209,7 +218,7 @@ export class EntityManager {
       e.stealthed = stealth;
       if (!e.ownMats) {
         e.ownMats = true;
-        root.traverse(o => { if (o.isMesh) { const b = o.material; o.material = b.clone(); o.material.userData.baseOpacity = b.opacity; o.material.userData.wasTransparent = b.transparent; } });
+        root.traverse(o => { if (o.isMesh) { const b = o.material; o.material = b.clone(); o.material.userData = { baseOpacity: b.opacity, wasTransparent: b.transparent }; } });
       }
       root.traverse(o => { if (o.isMesh) { o.material.transparent = stealth || o.material.userData.wasTransparent; o.material.opacity = stealth ? 0.35 : (o.material.userData.baseOpacity ?? 1); } });
     }

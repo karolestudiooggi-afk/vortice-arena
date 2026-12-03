@@ -7,6 +7,7 @@ import { FogOfWar } from './fog.js';
 import { EntityManager, K } from './entities.js';
 import { Vfx } from './vfx.js';
 import { Hud } from '../ui/hud.js';
+import { Sound } from './sound.js';
 import { CHAMPIONS } from '@shared/champions.js';
 import { SPELLS } from '@shared/spells.js';
 import { MAP_SIZE, VISION } from '@shared/constants.js';
@@ -24,7 +25,9 @@ export class GameClient {
     this.players = start.players;
     this.myChampId = start.players.find(p => p.unitId === start.unitId)?.champId || 'brasa';
     this.onExit = onExit;
-    this.settings = { smartCast: false, edgePan: true, shadows: true, showFps: false, ...loadSettings() };
+    this.settings = { smartCast: false, edgePan: true, shadows: true, showFps: false, sound: true, ...loadSettings() };
+    this.sound = new Sound();
+    this.sound.enabled = this.settings.sound;
     this.keys = new Set();
     this.mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: true };
     this.camTarget = new THREE.Vector3(FOUNTAINS[this.myTeam][0] * S, 0, FOUNTAINS[this.myTeam][1] * S);
@@ -101,12 +104,13 @@ export class GameClient {
   setSetting(k, v) {
     this.settings[k] = v;
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)); } catch { /* */ }
+    if (k === 'sound') this.sound.enabled = v;
     if (k === 'shadows') { this.renderer.shadowMap.enabled = v; this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
   }
 
   buildIndicators() {
     const mk = (geo, color, opacity) => {
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
       m.rotation.x = -Math.PI / 2;
       m.visible = false;
       m.renderOrder = 5;
@@ -123,7 +127,7 @@ export class GameClient {
     };
     const pg = new THREE.PlaneGeometry(1, 1);
     pg.translate(0, 0.5, 0);
-    const rect = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
+    const rect = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.32, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
     rect.visible = false; rect.renderOrder = 5;
     this.scene.add(rect);
     this.ind.rect = rect;
@@ -146,16 +150,27 @@ export class GameClient {
   }
 
   onEvent(ev) {
+    const snd = this.sound;
     switch (ev.e) {
-      case 'atk': this.ents.onAttack(ev.id); break;
-      case 'cast': this.ents.onCast(ev.id); break;
-      case 'death': this.vfx.handle(ev); this.ents.onDeath(ev.id); break;
-      case 'kill': this.hud.killFeed(ev); if (ev.v === this.myId) this.hud.announce('Você foi abatido!', 'bad'); else if (ev.k === this.myId) this.hud.announce(`Você abateu ${ev.vn}!`, 'good'); break;
-      case 'ann': this.hud.announce(ev.text, ev.kind); this.hud.systemChat(ev.text); break;
+      case 'atk': this.ents.onAttack(ev.id); if (ev.id === this.myId) snd.play('swing'); break;
+      case 'cast': this.ents.onCast(ev.id); if (ev.id === this.myId) snd.play(ev.s === 'R' ? 'ult' : 'cast'); break;
+      case 'death': this.vfx.handle(ev); this.ents.onDeath(ev.id); if (ev.id === this.myId) snd.play('death'); break;
+      case 'kill':
+        this.hud.killFeed(ev);
+        if (ev.v === this.myId) this.hud.announce('Você foi abatido!', 'bad');
+        else if (ev.k === this.myId) { this.hud.announce(`Você abateu ${ev.vn}!`, 'good'); snd.play('kill'); }
+        else snd.play('kill2');
+        break;
+      case 'ann': this.hud.announce(ev.text, ev.kind); this.hud.systemChat(ev.text); snd.play('ann'); break;
       case 'chat': this.hud.chat(ev); break;
-      case 'ping': this.pings.push({ x: ev.x, y: ev.y, at: performance.now(), color: '#ffd36b' }); this.vfx.pingMarker(ev.x, ev.y); this.hud.systemChat(`${ev.from} sinalizou o mapa.`); break;
-      case 'lvl': this.vfx.handle(ev); break;
-      case 'struct': break;
+      case 'ping': this.pings.push({ x: ev.x, y: ev.y, at: performance.now(), color: '#ffd36b' }); this.vfx.pingMarker(ev.x, ev.y); this.hud.systemChat(`${ev.from} sinalizou o mapa.`); snd.play('ping'); break;
+      case 'lvl': this.vfx.handle(ev); if (ev.id === this.myId) snd.play('lvl'); break;
+      case 'struct': snd.play('struct'); break;
+      case 'buy': snd.play('buy'); break;
+      case 'recall': if (ev.id === this.myId) snd.play('recall'); this.vfx.handle(ev); break;
+      case 'gold': snd.play('gold'); this.vfx.handle(ev); break;
+      case 'dmg': if (ev.s === this.myId && ev.k !== 3) snd.play('hit'); this.vfx.handle(ev); break;
+      case 'blink': if (ev.id === this.myId) snd.play('blink'); this.vfx.handle(ev); break;
       default: this.vfx.handle(ev);
     }
   }
@@ -231,6 +246,7 @@ export class GameClient {
   myEnt() { return this.ents.ents.get(this.myId); }
 
   onMouseDown(e) {
+    this.sound.ensure();
     if (this.ended) return;
     const [gx, gy] = this.groundPoint(e.clientX, e.clientY);
     if (e.button === 0) {
@@ -256,6 +272,7 @@ export class GameClient {
 
   onKeyDown(e) {
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    this.sound.ensure();
     const k = e.key.toLowerCase();
     if (e.repeat && k !== ' ') return;
     this.keys.add(k);
@@ -463,7 +480,9 @@ export class GameClient {
     this.vfx.drawTexts(ctx, this.camera, innerWidth, innerHeight);
 
     // HUD
-    this.hud.update(this.ents.renderTime() + 0.1, this.me, me);
+    if (me) this.lastMe = me;
+    const hudEnt = me || (this.lastMe ? { hp: 0, maxHp: this.lastMe.maxHp, mp: 0, maxMp: this.lastMe.maxMp, sh: 0 } : null);
+    this.hud.update(this.ents.renderTime() + 0.1, this.me, hudEnt);
     this.hud.showTarget(this.selectedId ? this.ents.ents.get(this.selectedId) : null);
     if (!this._mmT || now - this._mmT > 66) { this._mmT = now; this.pings = this.pings.filter(p => now - p.at < 3000); this.hud.drawMinimap(this.ents.ents, this.frustumOnGround(), this.pings); }
     document.getElementById('game-root').classList.toggle('dead', !!(this.me && this.me.dead));

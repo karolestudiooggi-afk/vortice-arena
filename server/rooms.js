@@ -236,6 +236,14 @@ class Room {
     }
     this.state = 'game';
     this.game = new Game({ players, botDifficulty: this.difficulty, onEnd: (summary) => this.onEnd(summary) });
+    // DEV_FAST_FORWARD (só para testes): adianta N segundos com bots jogando por todos
+    const ff = Number(process.env.DEV_FAST_FORWARD || 0);
+    if (ff > 0) {
+      const humans = [...this.game.players.values()].filter(p => !p.isBot);
+      humans.forEach(p => { p.connected = false; });
+      while (this.game.time < ff && !this.game.over) { this.game.step(); this.game.events.length = 0; }
+      humans.forEach(p => { p.connected = true; p.brain = null; });
+    }
     this.viewers = new Map();
     for (const p of players) if (!p.isBot) this.viewers.set(p.playerId, createViewer(p.team, this.game.players.get(p.playerId).unitId));
     for (const conn of this.conns.values()) this.sendGameStart(conn);

@@ -14,8 +14,26 @@ export function mat(color, opts = {}) {
     emissive: opts.emissive || '#000000', emissiveIntensity: opts.ei || 0,
     transparent: (opts.opacity ?? 1) < 1, opacity: opts.opacity ?? 1,
   });
+  m.userData.cached = true;
   matCache.set(key, m);
   return m;
+}
+
+// marca as partes para poder clonar o modelo e reencontrá-las
+function tagParts(model) {
+  for (const [k, v] of Object.entries(model.parts)) if (v && v.isObject3D) v.userData.part = k;
+  return model;
+}
+export function cloneModel(proto) {
+  const root = proto.root.clone(true);
+  const parts = {};
+  root.traverse(o => { if (o.userData.part) parts[o.userData.part] = o; });
+  return { root, parts, height: proto.height, float: proto.float, shared: true };
+}
+const protoCache = new Map();
+function cached(key, build) {
+  if (!protoCache.has(key)) protoCache.set(key, tagParts(build()));
+  return cloneModel(protoCache.get(key));
 }
 const glow = (c, ei = 1.5) => mat(c, { emissive: c, ei });
 
@@ -268,6 +286,7 @@ export function buildChampion(champId, team) {
 export function teamRing(team, r) {
   const c = new THREE.Color(TEAM_COLORS[team] ?? 0xe8c547);
   const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r, 28), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.75, depthWrite: false }));
+  ring.material.userData.cached = true;
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.04;
   ring.name = 'teamRing';
@@ -275,7 +294,8 @@ export function teamRing(team, r) {
 }
 
 // ---------------------------------------------------------------- tropas
-export function buildMinion(mtype, team) {
+export function buildMinion(mtype, team) { return cached(`m_${mtype}_${team}`, () => buildMinionRaw(mtype, team)); }
+function buildMinionRaw(mtype, team) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const tc = team === 0 ? '#3d7bff' : '#ff4d5e';
   const tc2 = team === 0 ? '#9fc4ff' : '#ffb0b8';
@@ -317,7 +337,8 @@ export function buildMinion(mtype, team) {
 }
 
 // ---------------------------------------------------------------- monstros
-export function buildMonster(mtype) {
+export function buildMonster(mtype) { return cached(`x_${mtype}`, () => buildMonsterRaw(mtype)); }
+function buildMonsterRaw(mtype) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const parts = { body };
   let height = 1.4;

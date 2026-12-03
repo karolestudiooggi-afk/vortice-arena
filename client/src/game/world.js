@@ -111,11 +111,26 @@ export function buildWorld(scene, fogTex) {
   ground.name = 'ground';
   scene.add(ground);
 
+  // ---------- chão além das bordas (continua a floresta) ----------
+  const outer = new THREE.Shape();
+  outer.moveTo(-200, -200); outer.lineTo(WORLD + 200, -200); outer.lineTo(WORLD + 200, WORLD + 200); outer.lineTo(-200, WORLD + 200); outer.lineTo(-200, -200);
+  const hole = new THREE.Path();
+  hole.moveTo(0.5, 0.5); hole.lineTo(0.5, WORLD - 0.5); hole.lineTo(WORLD - 0.5, WORLD - 0.5); hole.lineTo(WORLD - 0.5, 0.5); hole.lineTo(0.5, 0.5);
+  outer.holes.push(hole);
+  const outerGeo = new THREE.ShapeGeometry(outer);
+  outerGeo.rotateX(Math.PI / 2);
+  const outerMat = new THREE.MeshStandardMaterial({ color: '#1f3a1d', roughness: 1, side: THREE.DoubleSide });
+  patchFog(outerMat, fogTex);
+  const outerMesh = new THREE.Mesh(outerGeo, outerMat);
+  outerMesh.position.y = 1.75;
+  outerMesh.receiveShadow = true;
+  scene.add(outerMesh);
+
   // ---------- água ----------
   const waterGeo = new THREE.PlaneGeometry((RIVER.halfWidth * 2 + 260) * S, (RIVER.y1 - RIVER.y0 + 300) * S, 8, 60);
   waterGeo.rotateX(-Math.PI / 2);
   waterGeo.translate(RIVER.x * S, -0.28, (RIVER.y0 + RIVER.y1) / 2 * S);
-  const waterMat = new THREE.MeshStandardMaterial({ color: '#3fb3d6', transparent: true, opacity: 0.62, roughness: 0.15, metalness: 0.2, emissive: '#0b3b4a', emissiveIntensity: 0.5 });
+  const waterMat = new THREE.MeshStandardMaterial({ color: '#2f97b8', transparent: true, opacity: 0.7, roughness: 0.15, metalness: 0.2, emissive: '#0b3b4a', emissiveIntensity: 0.5 });
   patchFog(waterMat, fogTex);
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   scene.add(waterMesh);
@@ -158,6 +173,15 @@ export function buildWorld(scene, fogTex) {
     const item = { x, z, y: heightAt(x, z), s: scale, r: R() * Math.PI * 2, c: R() };
     if (d === 1 && R() < 0.3) rocks.push(item);
     else if (R() < 0.55) pines.push(item); else rounds.push(item);
+  }
+  // floresta além das bordas do mapa
+  for (let k = 0; k < 900; k++) {
+    const side = Math.floor(R() * 4);
+    const t = R() * (WORLD + 24) - 12, o = -1 - R() * 11;
+    let x, z;
+    if (side === 0) { x = t; z = o; } else if (side === 1) { x = t; z = WORLD - o; } else if (side === 2) { x = o; z = t; } else { x = WORLD - o; z = t; }
+    const item = { x, z, y: 1.75, s: 0.9 + R() * 0.6, r: R() * 6, c: R() };
+    if (R() < 0.6) pines.push(item); else rounds.push(item);
   }
   // rochas espalhadas no rio e selva
   for (let k = 0; k < 90; k++) {
@@ -233,12 +257,12 @@ export function buildWorld(scene, fogTex) {
     const [fx, fz] = FOUNTAINS[t];
     const color = new THREE.Color(TEAM_COLORS[t]);
     const plat = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.6, 0.35, 40), new THREE.MeshStandardMaterial({ color: t === 0 ? '#5d6b8f' : '#8f5d66', roughness: 0.7, metalness: 0.2, flatShading: true }));
-    plat.position.set(fx * S, 0.05, fz * S);
+    plat.position.set(fx * S, -0.12, fz * S);
     plat.receiveShadow = true;
     scene.add(plat);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.12, 8, 64), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.6 }));
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(fx * S, 0.3, fz * S);
+    ring.position.set(fx * S, 0.08, fz * S);
     scene.add(ring);
     for (let k = 0; k < 6; k++) {
       const a = k / 6 * Math.PI * 2;
@@ -252,7 +276,7 @@ export function buildWorld(scene, fogTex) {
 
   // ---------- Olho do Vórtice (centro do mapa) ----------
   const vortex = new THREE.Group();
-  const vmat = new THREE.MeshStandardMaterial({ color: '#b57bff', emissive: '#7a3cff', emissiveIntensity: 1.4, transparent: true, opacity: 0.75 });
+  const vmat = new THREE.MeshStandardMaterial({ color: '#b57bff', emissive: '#7a3cff', emissiveIntensity: 1.1, transparent: true, opacity: 0.4 });
   for (let k = 0; k < 3; k++) {
     const tor = new THREE.Mesh(new THREE.TorusGeometry(1.4 + k * 0.7, 0.06, 6, 48), vmat);
     tor.rotation.x = Math.PI / 2;

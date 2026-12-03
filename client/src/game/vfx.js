@@ -200,6 +200,7 @@ export class Vfx {
     m.scale.setScalar(size);
     if (isSkill && ev.st === 'nara_R') m.scale.set(size * 0.6, size * 0.6, size * 2.4);
     if (isSkill && (ev.st === 'nara_Q' || ev.st === 'ravok_E')) m.scale.set(size * 0.5, size * 0.5, size * 2.2);
+    if (isSkill && ev.st === 'ventania_Q') m.scale.set(size * 1.4, size * 0.18, size * 0.6);
     const src = this.ents.ents.get(ev.id) ? null : null;
     void src;
     const start = { x: ev.x, y: ev.y };
@@ -215,6 +216,7 @@ export class Vfx {
     if (!p) return;
     this.particles.emit(p.m.position.x, p.m.position.y, p.m.position.z, p.color, p.isSkill ? 18 : 5, p.isSkill ? 3 : 1.5, 0.45);
     this.scene.remove(p.m);
+    p.m.material.dispose();
     this.projs.delete(ev.id);
   }
 
@@ -227,13 +229,13 @@ export class Vfx {
         p.cx = ev.x + ev.dx * d; p.cy = ev.y + ev.dy * d;
         p.m.position.set(p.cx * S, this.h(p.cx, p.cy) + p.sh, p.cy * S);
         if (Math.random() < 0.9) this.particles.emit(p.m.position.x, p.m.position.y, p.m.position.z, p.color, 1, 0.4, 0.35);
-        if (d >= ev.r || p.t > 5) { this.scene.remove(p.m); this.projs.delete(id); }
+        if (d >= ev.r || p.t > 5) { this.scene.remove(p.m); p.m.material.dispose(); this.projs.delete(id); }
       } else {
         const tgt = this.ents.ents.get(ev.tid);
-        if (!tgt) { this.scene.remove(p.m); this.projs.delete(id); continue; }
+        if (!tgt) { this.scene.remove(p.m); p.m.material.dispose(); this.projs.delete(id); continue; }
         const dx = tgt.x - p.cx, dy = tgt.y - p.cy, d = Math.hypot(dx, dy);
         const step = ev.sp * dt;
-        if (d <= step) { this.scene.remove(p.m); this.projs.delete(id); this.particles.emit(tgt.x * S, this.h(tgt.x, tgt.y) + 1, tgt.y * S, p.color, 4, 1.2, 0.3); continue; }
+        if (d <= step) { this.scene.remove(p.m); p.m.material.dispose(); this.projs.delete(id); this.particles.emit(tgt.x * S, this.h(tgt.x, tgt.y) + 1, tgt.y * S, p.color, 4, 1.2, 0.3); continue; }
         p.cx += dx / d * step; p.cy += dy / d * step;
         const th = (tgt.model.height || 1.5) * 0.55;
         const y = this.h(p.cx, p.cy) + th + (p.sh - th) * Math.min(1, d / 600);
@@ -311,10 +313,9 @@ export class Vfx {
             const a = Math.random() * Math.PI * 2, rr = Math.random() * r;
             this.particles.emit(x * S + Math.cos(a) * rr, this.h(x, y) + 0.2, y * S + Math.sin(a) * rr, color, 1, 1.2, 0.6, -1);
           }
-          if (k >= 0.99) this.scene.remove(zr);
         });
         this.scene.add(zr);
-        setTimeout(() => this.scene.remove(zr), ev.dur * 1000);
+        setTimeout(() => { this.scene.remove(zr); this.free(zr); }, ev.dur * 1000);
       }
     }, delay * 1000);
   }
@@ -434,6 +435,7 @@ export class Vfx {
           this.attached.set(e.id, fx);
         } else if (!on && has) {
           this.scene.remove(fx[k]);
+          this.free(fx[k]);
           delete fx[k];
         }
       }
@@ -458,7 +460,7 @@ export class Vfx {
       }
     }
     for (const [id, fx] of this.attached) {
-      if (!this.ents.ents.has(id)) { for (const o of Object.values(fx)) this.scene.remove(o); this.attached.delete(id); }
+      if (!this.ents.ents.has(id)) { for (const o of Object.values(fx)) { this.scene.remove(o); this.free(o); } this.attached.delete(id); }
     }
   }
 
@@ -488,6 +490,15 @@ export class Vfx {
     return g;
   }
 
+  free(obj) {
+    const shared = new Set([this.sphereGeo, this.ringGeo, this.discGeo, this.planeGeo]);
+    obj.traverse(o => {
+      if (!o.isMesh) return;
+      if (!shared.has(o.geometry)) o.geometry.dispose();
+      if (o.material && !o.material.userData.cached) o.material.dispose();
+    });
+  }
+
   // ------------------------------------------------------------ quadro
   update(dt, time) {
     this.updateProjectiles(dt);
@@ -498,7 +509,7 @@ export class Vfx {
       it.t += dt;
       const k = Math.min(1, it.t / it.life);
       if (it.update) it.update(it, k);
-      if (it.t >= it.life) { this.scene.remove(it.obj); if (it.obj.material && it.obj.material.dispose && it.obj.geometry !== this.ringGeo) { /* materiais criados por efeito */ it.obj.material.dispose(); } }
+      if (it.t >= it.life) { this.scene.remove(it.obj); this.free(it.obj); }
       else keep.push(it);
     }
     this.items = keep;

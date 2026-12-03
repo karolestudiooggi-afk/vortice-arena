@@ -36,7 +36,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-vortice}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-vortice}
       JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}
     ports:
-      - "${GAME_BIND:-0.0.0.0}:${GAME_PORT:-8080}:8080"
+      - "${GAME_BIND:-0.0.0.0}:${GAME_PORT:-7810}:8080"
     networks:
       - vortice_interna
       - vortice_publica
