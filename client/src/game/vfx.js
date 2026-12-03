@@ -389,22 +389,70 @@ export class Vfx {
     const p = this.entPos(ev.id);
     if (!p) return;
     const e = p[2];
-    const mineRelated = ev.s === this.ents.myId || ev.id === this.ents.myId;
-    if (!mineRelated && ev.k !== 3 && e.kind !== K.CHAMP) return;
-    if (ev.k === 3 && ev.a < 5) return;
-    const colors = ['#ffb07a', '#c9a0ff', '#ffffff', '#7dff8a', '#ff5a2a'];
-    const size = ev.k === 4 ? 22 : e.kind === K.CHAMP ? 16 : 13;
-    const text = ev.k === 3 ? `+${ev.a}` : ev.k === 4 ? `${ev.a}!` : `${ev.a}`;
-    this.texts.push({ x: p[0] + (Math.random() - 0.5) * 60, y: p[1], z: (e.model.height || 1.5) + 0.2, text, color: ev.id === this.ents.myId && ev.k !== 3 ? '#ff5b5b' : colors[ev.k] || '#fff', size, t: 0, life: 0.9 });
-    if (this.texts.length > 80) this.texts.shift();
+    const myId = this.ents.myId;
+    const byMe = ev.s === myId;
+    const onMe = ev.id === myId;
+    const heal = ev.k === 3;
+    if (heal && ev.a < 5) return;
+    if (!byMe && !onMe && !heal && e.kind !== K.CHAMP) return;
+    // cores: físico (laranja claro), mágico (roxo), verdadeiro (branco), cura (verde), crítico (laranja forte)
+    const colors = ['#ffcf8a', '#d6aaff', '#ffffff', '#6dff7f', '#ff7b2a'];
+    let color = colors[ev.k] || '#fff';
+    let size, alpha = 1, life = 1.15;
+    if (heal) size = onMe ? 22 : 18;
+    else if (onMe) { size = 22; color = '#ff4d4d'; }
+    else if (byMe) size = e.kind === K.CHAMP ? 26 : 18;
+    else { size = 16; alpha = 0.7; }
+    if (ev.k === 4) { size += 10; life = 1.3; }
+    const text = heal ? `+${ev.a}` : ev.k === 4 ? `${ev.a}!` : `${ev.a}`;
+    this.texts.push({
+      x: p[0] + (Math.random() - 0.5) * 70, y: p[1], z: (e.model.height || 1.5) + 0.35,
+      vx: (Math.random() - 0.5) * 0.8, text, color, size, alpha, t: 0, life, crit: ev.k === 4,
+    });
+    if (this.texts.length > 90) this.texts.shift();
   }
 
   clickMarker(x, y, attack = false) {
-    const c = attack ? '#ff4d5e' : '#7dff8a';
-    const m = new THREE.Mesh(this.ringGeo, this.basicMat(c, 0.9, true));
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x * S, this.h(x, y) + 0.08, y * S);
-    this.add(m, 0.35, (it, k) => { m.scale.setScalar(0.6 * (1 - k) + 0.1); m.material.opacity = 0.9 * (1 - k); });
+    const c = attack ? '#ff3b4b' : '#4dff7a';
+    if (!this.chevronGeo) {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0); sh.lineTo(0.6, 0.42); sh.lineTo(0.42, 0); sh.lineTo(0.6, -0.42); sh.lineTo(0, 0);
+      this.chevronGeo = new THREE.ShapeGeometry(sh);
+      this.markerRingGeo = new THREE.RingGeometry(0.5, 0.74, 40);
+    }
+    const mk = (geo) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 1, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+      m.renderOrder = 10;
+      return m;
+    };
+    const g = new THREE.Group();
+    const flat = new THREE.Group();
+    flat.rotation.x = -Math.PI / 2;
+    g.add(flat);
+    const ring = mk(this.markerRingGeo);
+    flat.add(ring);
+    const arrows = [];
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const ar = mk(this.chevronGeo);
+      ar.rotation.z = a;
+      ar.userData.a = a;
+      flat.add(ar);
+      arrows.push(ar);
+    }
+    g.position.set(x * S, this.h(x, y) + 0.1, y * S);
+    this.scene.add(g);
+    this.items.push({
+      obj: g, life: 0.6, t: 0,
+      update: (it, k) => {
+        const e = 1 - Math.pow(1 - k, 2);
+        ring.scale.setScalar(1.35 - e * 0.75);
+        const r = 1.7 - e * 1.05;
+        for (const ar of arrows) ar.position.set(Math.cos(ar.userData.a) * r, Math.sin(ar.userData.a) * r, 0);
+        const o = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+        ring.material.opacity = o; for (const ar of arrows) ar.material.opacity = o;
+      },
+    });
   }
 
   pingMarker(x, y, color = '#ffd36b') {
@@ -491,7 +539,7 @@ export class Vfx {
   }
 
   free(obj) {
-    const shared = new Set([this.sphereGeo, this.ringGeo, this.discGeo, this.planeGeo]);
+    const shared = new Set([this.sphereGeo, this.ringGeo, this.discGeo, this.planeGeo, this.chevronGeo, this.markerRingGeo]);
     obj.traverse(o => {
       if (!o.isMesh) return;
       if (!shared.has(o.geometry)) o.geometry.dispose();
@@ -519,24 +567,31 @@ export class Vfx {
 
   drawTexts(ctx, camera, w, h) {
     const v = new THREE.Vector3();
+    ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
     for (const t of this.texts) {
       const k = t.t / t.life;
-      v.set(t.x * S, this.h(t.x, t.y) + t.z + k * 0.9, t.y * S);
+      const rise = (1 - Math.pow(1 - k, 2)) * 1.3;
+      v.set((t.x + (t.vx || 0) * k * 100) * S, this.h(t.x, t.y) + t.z + rise, t.y * S);
       v.project(camera);
       if (v.z > 1) continue;
       const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
-      const scale = k < 0.15 ? 0.7 + k * 3 : 1;
-      ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
-      ctx.font = `800 ${Math.round(t.size * scale)}px Inter, sans-serif`;
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-      const txt = t.icon ? `${t.text}` : t.text;
-      ctx.strokeText(txt, x, y);
+      // "pula" ao aparecer e encolhe um pouco no fim
+      const pop = k < 0.1 ? 1.55 - k * 5.5 : k > 0.75 ? 1 - (k - 0.75) * 0.6 : 1;
+      const size = Math.round(t.size * pop * (t.crit ? 1 : 1));
+      ctx.globalAlpha = (k > 0.7 ? (1 - k) / 0.3 : 1) * (t.alpha ?? 1);
+      ctx.font = `900 ${size}px Inter, "Arial Black", sans-serif`;
+      ctx.lineWidth = Math.max(3, size * 0.22);
+      ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+      ctx.strokeText(t.text, x, y);
+      if (t.crit) { ctx.shadowColor = 'rgba(255,120,40,0.9)'; ctx.shadowBlur = 12; }
       ctx.fillStyle = t.color;
-      ctx.fillText(txt, x, y);
+      ctx.fillText(t.text, x, y);
+      ctx.shadowBlur = 0;
     }
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 }

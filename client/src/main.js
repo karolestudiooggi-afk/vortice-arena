@@ -12,6 +12,28 @@ import { ITEMS } from '@shared/items.js';
 import { GAME_NAME, VERSION, TEAM_NAMES, fmtTime } from '@shared/constants.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
+
+// ---------- cursores próprios (maiores e mais visíveis) ----------
+function svgCursor(svg, x, y, fallback) {
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, ${fallback}`;
+}
+const ARROW = (fill, glow) => `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'>
+  <defs><filter id='g' x='-30%' y='-30%' width='160%' height='160%'><feDropShadow dx='0' dy='1' stdDeviation='1.2' flood-color='${glow}' flood-opacity='.9'/></filter></defs>
+  <path filter='url(#g)' d='M4 3 L4 31 L11.5 24 L17 36 L23 33.5 L17.5 22 L28 22 Z' fill='${fill}' stroke='#1a1206' stroke-width='2.4' stroke-linejoin='round'/>
+  <path d='M7 9 L7 24 L11 20' fill='none' stroke='rgba(255,255,255,.55)' stroke-width='1.6' stroke-linecap='round'/></svg>`;
+const SWORD = `<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'>
+  <g stroke='#1a0507' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'>
+  <path d='M4 4 L9 4 L30 25 L25 30 L4 9 Z' fill='#ff4d5e'/>
+  <path d='M22 33 L33 22 L36 25 L25 36 Z' fill='#ffd36b'/>
+  <path d='M31 31 L40 40' stroke-width='5'/><path d='M31 31 L40 40' stroke='#8a5a2b' stroke-width='2.6'/></g></svg>`;
+const AIM = `<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'>
+  <circle cx='22' cy='22' r='13' fill='none' stroke='#1a1206' stroke-width='5'/><circle cx='22' cy='22' r='13' fill='none' stroke='#ffd36b' stroke-width='2.5'/>
+  <path d='M22 2 V12 M22 32 V42 M2 22 H12 M32 22 H42' stroke='#1a1206' stroke-width='5'/><path d='M22 2 V12 M22 32 V42 M2 22 H12 M32 22 H42' stroke='#ffd36b' stroke-width='2.5'/>
+  <circle cx='22' cy='22' r='2.5' fill='#ffd36b' stroke='#1a1206'/></svg>`;
+document.documentElement.style.setProperty('--cur-default', svgCursor(ARROW('#ffd36b', '#000'), 4, 3, 'auto'));
+document.documentElement.style.setProperty('--cur-pointer', svgCursor(ARROW('#fff1b8', '#ffb000'), 4, 3, 'pointer'));
+document.documentElement.style.setProperty('--cur-attack', svgCursor(SWORD, 4, 4, 'crosshair'));
+document.documentElement.style.setProperty('--cur-aim', svgCursor(AIM, 22, 22, 'crosshair'));
 const screens = $('#screens');
 const net = new Net();
 const state = {

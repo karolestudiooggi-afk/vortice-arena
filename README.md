@@ -5,7 +5,8 @@ MOBA 5v5 em **3D que roda no navegador**, com a jogabilidade clássica do gêner
 - **10 campeões próprios**, cada um com passiva e 4 habilidades: Brasa, Nara, Torvak, Vesper, Iara, Ravok, Ventania, Kairo, Boreal e Lumen
 - **Mapa próprio: o Vale do Vórtice.** Bases a oeste e a leste, rotas em arco, rio de norte a sul e dois covis épicos
 - **Multiplayer em tempo real** (servidor autoritativo via WebSocket). **Bots** completam as vagas vazias, então dá para jogar sozinho ou com amigos
-- **Névoa de guerra**, moitas que escondem, totens de visão, loja com 35 itens, feitiços de invocador, Draco, Colosso, super tropas e mais
+- **Itens com árvore de evolução** (Básico → Intermediário → Lendário): os componentes que você já tem descontam do preço. Ex.: 4 Grimórios viram 2 Tomos Arcanos, que viram a Coroa do Abismo
+- **Névoa de guerra**, moitas que escondem, totens de visão, 51 itens, feitiços de invocador, Draco, Colosso, super tropas e mais
 - **Contas, histórico de partidas e ranking** salvos em PostgreSQL
 - **Docker Compose isolado**: um container do jogo e um do banco, em rede interna e sem a porta do banco exposta
 
@@ -98,7 +99,7 @@ Depois: `sudo certbot --nginx -d jogo.seudominio.com`.
 | **A + clique** | Ataque em movimento |
 | **S** | Parar |
 | **B** | Voltar à base |
-| **P** | Loja (só compra na base ou morto) |
+| **P** | Loja (só compra na base ou morto). Clique num item para ver a árvore. Botão direito ou duplo clique compra |
 | **1 – 6** | Usar item (poções) |
 | **4** | Totem de visão |
 | **Tab** | Placar |
@@ -175,7 +176,7 @@ docs/GDD.md    documento de design do jogo
 
 ### Personalizar
 - **Novo campeão:** copie um bloco em `shared/champions.js` (atributos + passiva + Q/W/E/R) e crie o modelo 3D em `client/src/game/models.js`, na função `CHAMP_BUILDERS`. Os tipos de habilidade disponíveis estão listados no topo do arquivo.
-- **Novo item:** adicione em `shared/items.js` e coloque em uma aba da loja (`client/src/ui/hud.js`).
+- **Novo item:** adicione em `shared/items.js` (com `from: [...]` para a receita) e coloque em uma aba da loja (`client/src/ui/hud.js`).
 - **Mapa:** rotas, acampamentos, moitas e posições das torres ficam em `shared/map.js`.
 - **Ritmo do jogo** (ouro, XP, tempos de tropas e objetivos): `shared/constants.js`.
 

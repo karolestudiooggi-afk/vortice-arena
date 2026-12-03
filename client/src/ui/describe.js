@@ -1,5 +1,5 @@
 // Gera textos de dica (tooltips) a partir dos dados do jogo
-import { ITEMS, formatStat } from '@shared/items.js';
+import { ITEMS, formatStat, TIER_NAMES } from '@shared/items.js';
 import { SPELLS } from '@shared/spells.js';
 
 const TYPE_NAMES = {
@@ -83,7 +83,7 @@ export function itemTooltip(id, costNow) {
   const stats = Object.entries(it.stats || {}).map(([k, v]) => `<li>${formatStat(k, v)}</li>`).join('');
   const from = (it.from || []).map(c => `${ITEMS[c].icon} ${esc(ITEMS[c].name)}`).join(' + ');
   return `
-    <div class="tt-head"><span class="tt-icon">${it.icon}</span><b>${esc(it.name)}</b></div>
+    <div class="tt-head"><span class="tt-icon">${it.icon}</span><b>${esc(it.name)}</b><span class="tt-type">${TIER_NAMES[it.tier] || ''}</span></div>
     <div class="tt-meta">Custo total: ${it.cost} 🪙${costNow !== undefined && costNow !== it.cost ? ` · Para você: <b>${costNow}</b>` : ''}</div>
     ${stats ? `<ul>${stats}</ul>` : ''}
     ${it.desc ? `<p>${esc(it.desc)}</p>` : ''}

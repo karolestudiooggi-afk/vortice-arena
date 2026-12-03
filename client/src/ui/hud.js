@@ -2,7 +2,7 @@
 //  Interface durante a partida (HUD)
 // =============================================================
 import { CHAMPIONS } from '@shared/champions.js';
-import { ITEMS, purchasePlan } from '@shared/items.js';
+import { ITEMS, purchasePlan, recipeTree, buildsInto, TIER_NAMES } from '@shared/items.js';
 import { SPELLS } from '@shared/spells.js';
 import { TEAM_NAMES, TEAM_CSS, MAP_SIZE, fmtTime, SPELL_KEYS } from '@shared/constants.js';
 import { NavGrid, STRUCTURES, CAMPS } from '@shared/map.js';
@@ -12,13 +12,21 @@ import { K } from '../game/entities.js';
 
 const SHOP_TABS = [
   { id: 'rec', name: '⭐ Recomendados' },
-  { id: 'basic', name: 'Básicos', ids: ['lamina', 'grimorio', 'cristal', 'cota', 'manto', 'adaga', 'pedra', 'gema', 'capa', 'botas', 'pocao'] },
+  { id: 'basic', name: 'Básicos', ids: ['pocao', 'lamina', 'grimorio', 'cristal', 'cota', 'manto', 'adaga', 'pedra', 'gema', 'capa', 'botas'] },
+  { id: 'epic', name: 'Intermediários', ids: ['espada_larga', 'tomo', 'orbe_mana', 'cinturao', 'malha', 'capuz', 'arco_curvo', 'pingente', 'martelo_ferro', 'adaga_vamp', 'sabre', 'serrilhada'] },
   { id: 'boots', name: 'Botas', ids: ['botas', 'botas_velozes', 'botas_arcanas', 'grevas', 'botas_bruma', 'botas_furia'] },
   { id: 'atk', name: 'Ataque', ids: ['fio_crepusculo', 'gume_sangue', 'arco_tempestade', 'ceifador', 'lamina_fantasma', 'quebra_escudo'] },
   { id: 'mag', name: 'Magia', ids: ['cetro_aurora', 'chama_eterna', 'coroa_abismo', 'cajado_vazio', 'orbe_tempo'] },
   { id: 'def', name: 'Defesa', ids: ['couraca', 'manto_nevoa', 'coracao_tita', 'egide'] },
   { id: 'sup', name: 'Lutador / Suporte', ids: ['machado', 'martelo', 'amuleto_mare', 'estandarte'] },
+  { id: 'up', name: '⬆ Dá para evoluir' },
 ];
+
+function statLine(k, v) {
+  const L = { ad: 'Dano de Ataque', ap: 'Poder de Habilidade', hp: 'Vida', mp: 'Mana', armor: 'Armadura', mr: 'Resist. Mágica', as: 'Vel. de Ataque', ms: 'Vel. de Movimento', msPct: 'Vel. de Movimento', haste: 'Aceleração', crit: 'Chance de Crítico', lifesteal: 'Roubo de Vida', apen: 'Penetração de Armadura', mpen: 'Penetração Mágica', hpRegen: 'Regen. de Vida/s', mpRegen: 'Regen. de Mana/s' };
+  const pct = ['lifesteal', 'apen', 'mpen', 'msPct'].includes(k) ? `${Math.round(v * 100)}%` : ['as', 'crit'].includes(k) ? `${v}%` : v;
+  return `<b>+${pct}</b> ${L[k] || k}`;
+}
 
 export class Hud {
   constructor(root, game) {
@@ -250,9 +258,15 @@ export class Hud {
     if (me.dead) this.set('#respawn', 'text', String(Math.ceil(me.rs)));
     this.set('#recallbar', 'class', `recallbar${me.rc > 0 ? '' : ' hidden'}`);
     if (me.rc > 0) this.set('#rbf', 'width', `${(1 - me.rc / me.rcd) * 100}%`);
-    if (this.shopOpen && (this.cache.shopGold !== me.g || this.cache.shopInv !== JSON.stringify(me.it) || this.cache.shopIn !== me.shop)) {
-      this.cache.shopGold = me.g; this.cache.shopInv = JSON.stringify(me.it); this.cache.shopIn = me.shop;
-      this.renderShop();
+    if (this.shopOpen) {
+      const invKey = JSON.stringify(me.it);
+      if (this.cache.shopInv !== invKey || this.cache.shopIn !== me.shop) {
+        this.cache.shopInv = invKey; this.cache.shopIn = me.shop; this.cache.shopGold = me.g;
+        this.renderShop();
+      } else if (this.cache.shopGold !== me.g) {
+        this.cache.shopGold = me.g;
+        this.refreshShopGold();
+      }
     }
   }
 
@@ -303,51 +317,103 @@ export class Hud {
     this.el('#shop').classList.toggle('hidden', !this.shopOpen);
     if (this.shopOpen) this.renderShop();
   }
+  // só atualiza o que depende do ouro (sem redesenhar a loja inteira)
+  refreshShopGold() {
+    const me = this.me, shop = this.el('#shop');
+    if (!me || !shop) return;
+    const inv = me.it.map(s => s ? { id: s[0], count: s[1] } : null);
+    const g = shop.querySelector('.shop-head .gold');
+    if (g) g.textContent = `🪙 ${me.g}`;
+    shop.querySelectorAll('.item-card[data-item]').forEach(c => c.classList.toggle('poor', me.g < purchasePlan(c.dataset.item, inv).cost));
+    const buy = shop.querySelector('#buybtn');
+    if (buy && this.selectedItem) {
+      const cost = purchasePlan(this.selectedItem, inv).cost;
+      const can = me.shop && me.g >= cost;
+      buy.disabled = !can;
+      buy.textContent = can ? `Comprar (${cost})` : me.shop ? `Faltam ${cost - me.g} de ouro` : 'Só compra na base';
+    }
+  }
+
   renderShop() {
     const me = this.me;
     if (!me) return;
     const inv = me.it.map(s => s ? { id: s[0], count: s[1] } : null);
-    const tab = SHOP_TABS.find(t => t.id === this.shopTab);
-    const ids = this.shopTab === 'rec' ? [...new Set(['pocao', ...this.champ.build])] : tab.ids;
-    const sel = this.selectedItem || ids[0];
-    const card = (id) => {
+    const ownedIds = new Set(inv.filter(Boolean).map(s => s.id));
+    let ids;
+    if (this.shopTab === 'rec') ids = [...new Set(['pocao', ...this.champ.build])];
+    else if (this.shopTab === 'up') {
+      // itens que usam algo que você já tem
+      const set = new Set();
+      for (const id of ownedIds) for (const up of buildsInto(id)) set.add(up);
+      for (const id of [...set]) for (const up of buildsInto(id)) set.add(up);
+      ids = [...set].sort((a, b) => ITEMS[a].tier - ITEMS[b].tier || ITEMS[a].cost - ITEMS[b].cost);
+    } else ids = SHOP_TABS.find(t => t.id === this.shopTab).ids;
+    if (!this.selectedItem || !ITEMS[this.selectedItem]) this.selectedItem = ids[0] || 'pocao';
+    const sel = this.selectedItem;
+    const card = (id, n) => {
       const it = ITEMS[id];
       const plan = purchasePlan(id, inv);
       const can = me.g >= plan.cost;
-      const owned = inv.some(s => s && s.id === id);
-      return `<div class="item-card${can ? '' : ' poor'}${sel === id ? ' sel' : ''}${owned ? ' owned' : ''}" data-item="${id}" data-tip="shop:${id}"><span class="ico">${it.icon}</span><span class="nm">${esc(it.name)}</span><span class="pr">🪙 ${plan.cost}</span></div>`;
+      const owned = ownedIds.has(id);
+      return `<div class="item-card tier${it.tier}${can ? '' : ' poor'}${sel === id ? ' sel' : ''}${owned ? ' owned' : ''}" data-item="${id}" data-tip="shop:${id}">
+        ${n !== undefined ? `<span class="step">${n}</span>` : ''}
+        ${plan.discount > 0 ? `<span class="disc">−${plan.discount}</span>` : ''}
+        <span class="ico">${it.icon}</span><span class="nm">${esc(it.name)}</span><span class="pr">🪙 ${plan.cost}</span></div>`;
     };
     const selIt = ITEMS[sel];
     const selPlan = purchasePlan(sel, inv);
-    const builds = Object.entries(ITEMS).filter(([, it]) => (it.from || []).includes(sel)).map(([id]) => id);
+    const ups = buildsInto(sel);
+    // árvore de evolução
+    const node = (n, root) => {
+      const it = ITEMS[n.id];
+      const plan = purchasePlan(n.id, inv);
+      const label = n.status === 'owned' ? '✓ você tem' : n.status === 'included' ? 'incluso' : `🪙 ${root ? selPlan.cost : plan.cost}`;
+      const kids = n.children && n.children.length ? `<ul>${n.children.map(c => `<li>${node(c, false)}</li>`).join('')}</ul>` : '';
+      return `<div class="tn ${n.status}${n.id === sel ? ' cur' : ''}" data-item="${n.id}" title="${esc(it.name)} (${it.cost})"><span class="ico">${it.icon}</span><small>${label}</small></div>${kids}`;
+    };
+    const tree = selIt.from ? `<div class="tree"><ul><li>${node(recipeTree(sel, inv), true)}</li></ul></div>` : '';
+    const canBuy = me.shop && me.g >= selPlan.cost;
     this.el('#shop').innerHTML = `
       <div class="shop-head"><b>🛒 Loja</b><span class="gold">🪙 ${me.g}</span>${me.shop ? '' : '<span class="warn">Volte à base (B) para comprar</span>'}<button class="x" id="shopclose">✕</button></div>
       <div class="shop-tabs">${SHOP_TABS.map(t => `<button class="${t.id === this.shopTab ? 'on' : ''}" data-tab="${t.id}">${t.name}</button>`).join('')}</div>
       <div class="shop-body">
-        <div class="shop-grid">${ids.map(card).join('')}</div>
+        <div class="shop-grid">${ids.length ? ids.map((id, i) => card(id, this.shopTab === 'rec' && id !== 'pocao' ? i : undefined)).join('') : '<p class="muted">Compre um item básico para ver aqui o que ele pode virar.</p>'}</div>
         <div class="shop-detail">
-          ${itemTooltip(sel, selPlan.cost)}
-          ${builds.length ? `<div class="tt-from">Usado em: ${builds.map(b => `<span class="link" data-item="${b}">${ITEMS[b].icon} ${esc(ITEMS[b].name)}</span>`).join(' ')}</div>` : ''}
-          <button class="buy" id="buybtn" ${me.shop && me.g >= selPlan.cost ? '' : 'disabled'}>Comprar (${selPlan.cost})</button>
-          <div class="inv-title">Seu inventário <small>(selecione para vender por 70%)</small></div>
-          <div class="inv">${inv.map((s, i) => `<div class="slot${this.selectedSlot === i ? ' sel' : ''}" data-inv="${i}">${s ? ITEMS[s.id].icon : ''}${s && s.count > 1 ? `<small>${s.count}</small>` : ''}</div>`).join('')}</div>
-          ${this.selectedSlot !== undefined && inv[this.selectedSlot] ? `<button class="sell" id="sellbtn" ${me.shop ? '' : 'disabled'}>Vender ${esc(ITEMS[inv[this.selectedSlot].id].name)}</button>` : ''}
+          <div class="tt-head"><span class="tt-icon">${selIt.icon}</span><b>${esc(selIt.name)}</b><span class="tt-type">${TIER_NAMES[selIt.tier]}</span></div>
+          <ul class="stats">${Object.entries(selIt.stats || {}).map(([k, v]) => `<li>${statLine(k, v)}</li>`).join('')}${selIt.desc ? `<li>${esc(selIt.desc)}</li>` : ''}</ul>
+          ${tree ? `<div class="tree-title">Árvore de evolução <small>(verde = você já tem; o valor é descontado)</small></div>${tree}` : ''}
+          <div class="price-box">
+            <span>Preço cheio <b>${selIt.cost}</b></span>
+            ${selPlan.discount > 0 ? `<span class="save">Seus componentes <b>−${selPlan.discount}</b></span>` : ''}
+            <span class="final">Você paga <b>${selPlan.cost}</b></span>
+          </div>
+          <button class="buy" id="buybtn" ${canBuy ? '' : 'disabled'}>${canBuy ? `Comprar (${selPlan.cost})` : me.shop ? `Faltam ${selPlan.cost - me.g} de ouro` : 'Só compra na base'}</button>
+          ${ups.length ? `<div class="tt-from">Evolui para: ${ups.map(b => `<span class="link" data-item="${b}">${ITEMS[b].icon} ${esc(ITEMS[b].name)}</span>`).join(' ')}</div>` : ''}
+          <div class="inv-title">Seu inventário <small>(clique para vender por 70%)</small></div>
+          <div class="inv">${inv.map((s, i) => `<div class="slot${this.selectedSlot === i ? ' sel' : ''}" data-inv="${i}" ${s ? `data-tip="shop:${s.id}"` : ''}>${s ? ITEMS[s.id].icon : ''}${s && s.count > 1 ? `<small>${s.count}</small>` : ''}</div>`).join('')}</div>
+          ${this.selectedSlot !== undefined && inv[this.selectedSlot] ? `<button class="sell" id="sellbtn" ${me.shop ? '' : 'disabled'}>Vender ${esc(ITEMS[inv[this.selectedSlot].id].name)} por ${Math.floor(ITEMS[inv[this.selectedSlot].id].cost * 0.7) * (inv[this.selectedSlot].count || 1)}</button>` : ''}
         </div>
       </div>
-      <div class="shop-foot">Dica: clique com o botão direito num item para comprar direto.</div>`;
+      <div class="shop-foot">Clique num item para ver a árvore · <b>botão direito</b> ou <b>duplo clique</b> compra direto · clique nas peças da árvore para comprá-las aos poucos</div>`;
     const shop = this.el('#shop');
     shop.querySelector('#shopclose').onclick = () => this.toggleShop(false);
     shop.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { this.shopTab = b.dataset.tab; this.selectedItem = null; this.renderShop(); });
     shop.querySelectorAll('[data-item]').forEach(c => {
-      c.onclick = () => { this.selectedItem = c.dataset.item; this.renderShop(); };
+      c.onclick = () => {
+        const id = c.dataset.item, now = performance.now();
+        if (this._lastClick && this._lastClick.id === id && now - this._lastClick.t < 400) { this._lastClick = null; this.g.cmd({ t: 'buy', item: id }); return; }
+        this._lastClick = { id, t: now };
+        this.selectedItem = id;
+        this.renderShop();
+      };
       c.oncontextmenu = (e) => { e.preventDefault(); this.g.cmd({ t: 'buy', item: c.dataset.item }); };
     });
-    shop.querySelectorAll('[data-inv]').forEach(c => c.onclick = () => { this.selectedSlot = Number(c.dataset.inv); this.renderShop(); });
+    shop.querySelectorAll('[data-inv]').forEach(c => c.onclick = () => { this.selectedSlot = Number(c.dataset.inv); const s = inv[this.selectedSlot]; if (s) this.selectedItem = s.id; this.renderShop(); });
     const buy = shop.querySelector('#buybtn');
     if (buy) buy.onclick = () => this.g.cmd({ t: 'buy', item: sel });
     const sell = shop.querySelector('#sellbtn');
     if (sell) sell.onclick = () => { this.g.cmd({ t: 'sell', slot: this.selectedSlot }); this.selectedSlot = undefined; };
-    shop.addEventListener('mousedown', e => e.stopPropagation());
+    shop.onmousedown = (e) => e.stopPropagation();
   }
 
   // ------------------------------------------------------------ eventos

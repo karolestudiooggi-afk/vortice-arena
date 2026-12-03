@@ -49,7 +49,7 @@ Todos têm passiva + Q/W/E/R. As habilidades são **dirigidas por dados** (`shar
 | Lumen | Suporte | Marca Solar | Raio Solar | Barreira Prismática | Estrela Cadente | Alvorada |
 
 ## 5. Itens e feitiços
-- **35 itens** em 6 categorias (Básicos, Botas, Ataque, Magia, Defesa, Lutador/Suporte), com receitas: os componentes que você já tem descontam do preço. Venda por 70%.
+- **51 itens em 3 níveis de evolução:** Básico (ex.: Grimório Antigo, 435) → Intermediário (ex.: Tomo Arcano = 2 Grimórios + 230) → Lendário (ex.: Coroa do Abismo = 2 Tomos + 1300). Ao comprar, todo componente que você já tem, em qualquer nível da árvore, é usado e descontado do preço. Assim dá para ir comprando aos poucos. A loja mostra a árvore com as peças que você já tem em verde e tem a aba "Dá para evoluir". Venda por 70%.
 - **Feitiços de invocador:** Lampejo, Curar, Ímpeto, Incendiar, Barreira, **Punir** (para a selva: quem leva Punir causa +40% de dano a monstros e recebe 35% menos dano deles) e Purificar.
 
 ## 6. Bots

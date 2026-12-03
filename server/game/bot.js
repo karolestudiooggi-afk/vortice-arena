@@ -4,7 +4,7 @@
 // =============================================================
 import * as C from '../../shared/constants.js';
 import { LANES, FOUNTAINS, laneProgress, pathLength, pointAtDistance, distToPath, PITS } from '../../shared/map.js';
-import { ITEMS, purchasePlan } from '../../shared/items.js';
+import { ITEMS, purchasePlan, missingParts } from '../../shared/items.js';
 import { rankVal } from '../../shared/champions.js';
 import { MONSTERS } from '../../shared/units.js';
 import { smiteDamage, igniteTotal } from '../../shared/spells.js';
@@ -598,13 +598,15 @@ export class BotBrain {
         if (g.buyItem(u, next)) { this.done.add(next); continue; }
         break;
       }
-      // compra componente
-      const item = ITEMS[next];
-      const need = [...(item.from || [])];
-      const have = u.items.filter(Boolean).map(s => s.id);
-      for (const h of have) { const i = need.indexOf(h); if (i >= 0) need.splice(i, 1); }
-      const comp = need.find(c => ITEMS[c].cost <= u.gold);
-      if (comp && u.items.some(s => !s)) { g.buyItem(u, comp); continue; }
+      // compra o componente mais caro que couber no bolso (em qualquer nível da árvore)
+      const parts = missingParts(next, u.items);
+      let bought = false;
+      for (const comp of parts) {
+        const cp = purchasePlan(comp, u.items);
+        const hasSlot = u.items.some(s => !s) || cp.consume.length > 0;
+        if (cp.cost <= u.gold && hasSlot && g.buyItem(u, comp)) { bought = true; break; }
+      }
+      if (bought) continue;
       break;
     }
   }
