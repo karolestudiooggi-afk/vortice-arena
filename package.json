@@ -1,0 +1,28 @@
+{
+  "name": "vortice-arena",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vórtice: Arena das Lendas — MOBA 5v5 em 3D no navegador",
+  "scripts": {
+    "dev:server": "node --watch server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "sim": "node server/tools/simulate.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "three": "^0.171.0",
+    "vite": "^6.0.7"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

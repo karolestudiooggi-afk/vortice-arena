@@ -1,0 +1,50 @@
+# =============================================================
+#  Vórtice: Arena das Lendas — stack isolada (jogo + PostgreSQL)
+#  Uso:  cp .env.example .env  →  edite as senhas  →  docker compose up -d --build
+# =============================================================
+name: vortice-arena
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: vortice-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vortice}
+      POSTGRES_USER: ${POSTGRES_USER:-vortice}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+    volumes:
+      - vortice_pgdata:/var/lib/postgresql/data
+    networks:
+      - vortice_interna          # o banco NÃO tem porta exposta para fora
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  game:
+    build: .
+    image: vortice-arena:latest
+    container_name: vortice-game
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgres://${POSTGRES_USER:-vortice}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-vortice}
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}
+    ports:
+      - "${GAME_BIND:-0.0.0.0}:${GAME_PORT:-8080}:8080"
+    networks:
+      - vortice_interna
+      - vortice_publica
+
+networks:
+  vortice_interna:
+    internal: true               # rede isolada: só jogo <-> banco
+  vortice_publica: {}
+
+volumes:
+  vortice_pgdata: {}
